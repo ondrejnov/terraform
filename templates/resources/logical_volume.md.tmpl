@@ -1,0 +1,31 @@
+---
+page_title: "lvm_logical_volume Resource - LVM"
+subcategory: "LVM"
+description: |-
+  Creates and removes a local LVM logical volume.
+---
+
+# lvm_logical_volume (Resource)
+
+Creates an LVM logical volume in an existing volume group. Changing `name`,
+`volume_group`, or `size` replaces the logical volume. Because replacement and
+destroy remove the underlying block device, consider using Terraform's
+`prevent_destroy` lifecycle setting for volumes that contain important data.
+Only regular linear logical volumes are supported; thin, snapshot, cache, and
+RAID volumes are rejected.
+
+{{tffile "examples/resources/lvm_logical_volume/resource.tf"}}
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Import
+
+Import a logical volume with its volume group and name:
+
+```shell
+terraform import lvm_logical_volume.example vg0/example
+```
+
+When migrating from the legacy Pulumi resource, import each existing volume
+before planning. Pulumi disk sizes such as `"10G"` become numeric GiB values
+such as `size = 10`.

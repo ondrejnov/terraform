@@ -1,0 +1,18 @@
+---
+page_title: "Provider: LVM"
+description: |-
+  The LVM provider manages logical volumes on the local machine.
+---
+
+# LVM Provider
+
+The LVM provider manages logical volumes on the machine where Terraform runs.
+The provider invokes `lvcreate`, `lvs`, and `lvremove` directly, so those
+executables and sufficient operating-system privileges are required.
+Executables supplied through `command_directory` are trusted code and may run
+with root privileges. The provider does not create filesystems, mount volumes,
+or migrate data.
+
+{{tffile "examples/provider/provider.tf"}}
+
+{{ .SchemaMarkdown | trimspace }}

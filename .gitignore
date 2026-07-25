@@ -1,0 +1,6 @@
+terraform-provider-lvm
+*.test
+coverage.out
+.terraform/
+*.tfstate
+*.tfstate.*
