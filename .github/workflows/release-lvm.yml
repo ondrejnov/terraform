@@ -1,0 +1,94 @@
+name: Release LVM provider
+
+on:
+  push:
+    tags:
+      - "lvm-v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release (for example 0.1.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: provider-lvm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: provider-lvm/go.mod
+          cache-dependency-path: provider-lvm/go.sum
+      - run: go test ./...
+      - run: go vet ./...
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: provider-lvm/go.mod
+          cache-dependency-path: provider-lvm/go.sum
+
+      - name: Resolve version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
+            VERSION="${GITHUB_REF_NAME#lvm-v}"
+          else
+            VERSION="${INPUT_VERSION#lvm-v}"
+            VERSION="${VERSION#v}"
+          fi
+
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid version: $VERSION" >&2
+            exit 1
+          fi
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=lvm-v$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Build release archives
+        working-directory: provider-lvm
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          for ARCH in amd64 arm64; do
+            BINARY="terraform-provider-lvm_v${VERSION}"
+            ARCHIVE="terraform-provider-lvm_${VERSION}_linux_${ARCH}.zip"
+            CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH" go build \
+              -trimpath \
+              -ldflags "-s -w -X main.version=${VERSION}" \
+              -o "dist/$BINARY" .
+            zip -j "dist/$ARCHIVE" "dist/$BINARY"
+            rm "dist/$BINARY"
+          done
+          sha256sum dist/*.zip > "dist/terraform-provider-lvm_${VERSION}_SHA256SUMS"
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --generate-notes \
+              --target "$GITHUB_SHA" \
+              --title "LVM provider v${VERSION}"
+          fi
+          gh release upload "$TAG" provider-lvm/dist/* --clobber

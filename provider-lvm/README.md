@@ -70,8 +70,45 @@ TF_ACC=1 go test ./internal/provider -run TestAcc -v
 
 ## Local installation
 
-The provider is not published to Terraform Registry. Build it into Terraform's
-local plugin mirror instead (the example uses version `0.1.0`):
+The provider is not published to Terraform Registry. Release binaries are
+available from this repository's GitHub Releases. Install a release into
+Terraform's local plugin mirror (the example uses Linux AMD64 and version
+`0.1.0`):
+
+```shell
+VERSION=0.1.0
+ARCH=amd64 # Use arm64 on an ARM server.
+ASSET="terraform-provider-lvm_${VERSION}_linux_${ARCH}.zip"
+PLUGIN_DIR="$HOME/.terraform.d/plugins/github.com/ondrejnov/lvm/$VERSION/linux_$ARCH"
+TMP_DIR="$(mktemp -d)"
+
+curl -fL -o "$TMP_DIR/$ASSET" \
+  "https://github.com/ondrejnov/terraform/releases/download/lvm-v${VERSION}/$ASSET"
+curl -fL -o "$TMP_DIR/checksums" \
+  "https://github.com/ondrejnov/terraform/releases/download/lvm-v${VERSION}/terraform-provider-lvm_${VERSION}_SHA256SUMS"
+(cd "$TMP_DIR" && sha256sum --check --ignore-missing checksums)
+mkdir -p "$PLUGIN_DIR"
+unzip "$TMP_DIR/$ASSET" -d "$PLUGIN_DIR"
+rm -rf "$TMP_DIR"
+```
+
+Use the source address `github.com/ondrejnov/lvm` and the same version in the
+Terraform configuration, as shown above, then run `terraform init`. Terraform
+will discover the provider in the local filesystem mirror without contacting a
+provider registry for it.
+
+To create a release, push a provider-specific version tag:
+
+```shell
+git tag lvm-v0.1.0
+git push origin lvm-v0.1.0
+```
+
+The GitHub Actions workflow tests the provider and publishes Linux AMD64 and
+ARM64 archives with SHA-256 checksums. It can also be started manually from the
+Actions tab with a version number.
+
+To build from source instead, run:
 
 ```shell
 cd provider-lvm
@@ -82,11 +119,6 @@ mkdir -p "$PLUGIN_DIR"
 go build -ldflags "-X main.version=$VERSION" \
   -o "$PLUGIN_DIR/terraform-provider-lvm_v$VERSION" .
 ```
-
-Use the source address `github.com/ondrejnov/lvm` and the same version in the
-Terraform configuration, as shown above, then run `terraform init`. Terraform
-will discover the provider in the local filesystem mirror without contacting a
-provider registry for it.
 
 To migrate a volume created by the legacy Pulumi resource, first remove it from
 Pulumi state without deleting it, then import it with
