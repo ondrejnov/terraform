@@ -65,6 +65,39 @@ func TestLVMClientReadLogicalVolume(t *testing.T) {
 	}
 }
 
+func TestLVMClientResizeLogicalVolume(t *testing.T) {
+	t.Parallel()
+
+	runner := &fakeCommandRunner{output: " example | vg0 | 2147483648 | /dev/vg0/example | test-uuid | linear\n"}
+	client := &lvmClient{runner: runner, timeout: time.Second}
+
+	if err := client.resizeLogicalVolume(context.Background(), "vg0", "example", "test-uuid", 3); err != nil {
+		t.Fatalf("resizeLogicalVolume returned an error: %v", err)
+	}
+
+	if len(runner.calls) != 2 {
+		t.Fatalf("unexpected command calls: %#v", runner.calls)
+	}
+	want := runnerCall{name: "lvresize", args: []string{"--size", "3G", "--yes", "vg0/example"}}
+	if !reflect.DeepEqual(runner.calls[1], want) {
+		t.Fatalf("unexpected resize command: got %#v, want %#v", runner.calls[1], want)
+	}
+}
+
+func TestLVMClientRefusesShrink(t *testing.T) {
+	t.Parallel()
+
+	runner := &fakeCommandRunner{output: " example | vg0 | 3221225472 | /dev/vg0/example | test-uuid | linear\n"}
+	client := &lvmClient{runner: runner, timeout: time.Second}
+
+	if err := client.resizeLogicalVolume(context.Background(), "vg0", "example", "test-uuid", 2); err == nil {
+		t.Fatal("resizeLogicalVolume unexpectedly accepted shrinking")
+	}
+	if len(runner.calls) != 1 || runner.calls[0].name != "lvs" {
+		t.Fatalf("unexpected command calls: %#v", runner.calls)
+	}
+}
+
 func TestLVMClientReadMissingVolumeGroup(t *testing.T) {
 	t.Parallel()
 

@@ -143,6 +143,48 @@ func (c *lvmClient) readLogicalVolume(ctx context.Context, volumeGroup, name str
 	return volume, true, nil
 }
 
+func (c *lvmClient) resizeLogicalVolume(ctx context.Context, volumeGroup, name, expectedUUID string, sizeGiB int64) error {
+	if sizeGiB <= 0 || sizeGiB > int64(^uint64(0)>>1)/bytesPerGiB {
+		return fmt.Errorf("invalid logical volume size %d GiB", sizeGiB)
+	}
+
+	volume, exists, err := c.readLogicalVolume(ctx, volumeGroup, name)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return fmt.Errorf("logical volume %q does not exist", logicalVolumeID(volumeGroup, name))
+	}
+	if expectedUUID != "" && volume.UUID != expectedUUID {
+		return fmt.Errorf(
+			"refusing to resize logical volume %q: expected UUID %q, found %q",
+			logicalVolumeID(volumeGroup, name),
+			expectedUUID,
+			volume.UUID,
+		)
+	}
+
+	targetBytes := sizeGiB * bytesPerGiB
+	if targetBytes < volume.ActualSizeBytes {
+		return fmt.Errorf(
+			"refusing to shrink logical volume %q from %d bytes to %d bytes; shrinking is not supported because it can destroy data",
+			logicalVolumeID(volumeGroup, name),
+			volume.ActualSizeBytes,
+			targetBytes,
+		)
+	}
+	if targetBytes == volume.ActualSizeBytes {
+		return nil
+	}
+
+	_, err = c.run(ctx, "lvresize", "--size", fmt.Sprintf("%dG", sizeGiB), "--yes", logicalVolumeID(volumeGroup, name))
+	if err != nil {
+		return fmt.Errorf("resizing logical volume %q: %w", logicalVolumeID(volumeGroup, name), err)
+	}
+
+	return nil
+}
+
 func (c *lvmClient) removeLogicalVolume(ctx context.Context, volumeGroup, name, expectedUUID string) error {
 	volume, exists, err := c.readLogicalVolume(ctx, volumeGroup, name)
 	if err != nil {

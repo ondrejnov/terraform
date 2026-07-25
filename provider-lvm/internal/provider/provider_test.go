@@ -21,7 +21,9 @@ var testAccProtoV6ProviderFactories = map[string]func() (tfprotov6.ProviderServe
 func TestAccLogicalVolumeResource_basicAndImport(t *testing.T) {
 	commandDirectory := t.TempDir()
 	stateDirectory := t.TempDir()
+	removalMarker := filepath.Join(commandDirectory, "lvremove-called")
 	t.Setenv("LVM_TEST_STATE_DIRECTORY", stateDirectory)
+	t.Setenv("LVM_TEST_REMOVAL_MARKER", removalMarker)
 	writeFakeLVMCommands(t, commandDirectory)
 
 	resourceName := "lvm_logical_volume.test"
@@ -78,6 +80,7 @@ resource "lvm_logical_volume" "test" {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(resourceName, "size", "3"),
 					resource.TestCheckResourceAttr(resourceName, "actual_size_bytes", "3221225472"),
+					testCheckPathDoesNotExist(removalMarker),
 				),
 			},
 			{
@@ -123,6 +126,29 @@ if [ ! -f "$state" ]; then
 fi
 cat "$state"
 `,
+		"lvresize": `#!/bin/sh
+set -eu
+size=""
+target=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --size) size="$2"; shift 2 ;;
+    --yes) shift ;;
+    *) target="$1"; shift ;;
+  esac
+done
+volume_group="${target%/*}"
+name="${target#*/}"
+state="$LVM_TEST_STATE_DIRECTORY/${volume_group}__${name}"
+if [ ! -f "$state" ]; then
+  printf 'Failed to find logical volume %s\n' "$target" >&2
+  exit 5
+fi
+IFS='|' read -r stored_name stored_volume_group old_size path uuid segment_type < "$state"
+size_gib="${size%G}"
+size_bytes=$((size_gib * 1073741824))
+printf '%s|%s|%s|%s|%s|%s\n' "$stored_name" "$stored_volume_group" "$size_bytes" "$path" "$uuid" "$segment_type" > "$state"
+`,
 		"lvremove": `#!/bin/sh
 set -eu
 for target do :; done
@@ -133,6 +159,7 @@ if [ ! -f "$state" ]; then
   printf 'Failed to find logical volume %s\n' "$target" >&2
   exit 5
 fi
+touch "$LVM_TEST_REMOVAL_MARKER"
 rm "$state"
 `,
 	}
@@ -142,5 +169,17 @@ rm "$state"
 		if err := os.WriteFile(path, []byte(contents), 0o700); err != nil {
 			t.Fatalf("writing fake %s command: %v", name, err)
 		}
+	}
+}
+
+func testCheckPathDoesNotExist(path string) resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		if _, err := os.Stat(path); err == nil {
+			return fmt.Errorf("path %q unexpectedly exists", path)
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+
+		return nil
 	}
 }

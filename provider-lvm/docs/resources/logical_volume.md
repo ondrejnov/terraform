@@ -2,17 +2,18 @@
 page_title: "lvm_logical_volume Resource - LVM"
 subcategory: "LVM"
 description: |-
-  Creates and removes a local LVM logical volume.
+  Creates, extends, and removes a local LVM logical volume.
 ---
 
 # lvm_logical_volume (Resource)
 
-Creates an LVM logical volume in an existing volume group. Changing `name`,
-`volume_group`, or `size` replaces the logical volume. Because replacement and
-destroy remove the underlying block device, consider using Terraform's
-`prevent_destroy` lifecycle setting for volumes that contain important data.
-Only regular linear logical volumes are supported; thin, snapshot, cache, and
-RAID volumes are rejected.
+Creates an LVM logical volume in an existing volume group. Increasing `size`
+extends the volume in place; shrinking is rejected because it can destroy data.
+Changing `name` or `volume_group` replaces the logical volume. Because
+replacement and destroy remove the underlying block device, consider using
+Terraform's `prevent_destroy` lifecycle setting for volumes that contain
+important data. Only regular linear logical volumes are supported; thin,
+snapshot, cache, and RAID volumes are rejected.
 
 ```terraform
 resource "lvm_logical_volume" "example" {
@@ -31,7 +32,7 @@ resource "lvm_logical_volume" "example" {
 
 ### Optional
 
-- `size` (Number) Logical volume size in GiB. Defaults to 10. Size changes replace the volume to avoid implicit or unsafe resizing.
+- `size` (Number) Logical volume size in GiB. Defaults to 10. Increasing the size extends the volume in place; shrinking is not supported.
 - `volume_group` (String) Name of the existing LVM volume group. Defaults to vg0.
 
 ### Read-Only

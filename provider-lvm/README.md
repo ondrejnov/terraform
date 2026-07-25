@@ -6,17 +6,21 @@ Terraform provider process runs.
 ## Behavior
 
 - creates a logical volume with `lvcreate`;
+- extends a logical volume in place with `lvresize` when `size` increases;
 - refreshes state with `lvs` and detects out-of-band deletion;
 - removes a logical volume with `lvremove`;
 - imports existing volumes using `volume-group/name`;
-- replaces volumes when their name, volume group, or size changes.
+- replaces volumes when their name or volume group changes.
 
 Only regular linear logical volumes are supported. Thin, snapshot, cache, and
-RAID volumes are rejected. The provider tracks the LVM UUID and refuses to
-delete a different volume recreated under the same volume-group/name identity.
+RAID volumes are rejected. Shrinking is rejected because reducing a block
+device without coordinating with its filesystem can destroy data. The provider
+tracks the LVM UUID and refuses to modify or delete a different volume recreated
+under the same volume-group/name identity.
 
 The provider executes commands directly without a shell. It does not manage
-physical volumes or volume groups and does not connect to remote hosts.
+physical volumes, volume groups, or filesystems and does not connect to remote
+hosts. Extending a logical volume does not extend the filesystem stored on it.
 
 > **Warning:** Destroying or replacing `lvm_logical_volume` permanently removes
 > the underlying block device. Back up important data and consider
@@ -25,7 +29,7 @@ physical volumes or volume groups and does not connect to remote hosts.
 ## Requirements
 
 - Terraform 1.0 or later
-- Linux with LVM2 (`lvcreate`, `lvs`, and `lvremove`)
+- Linux with LVM2 (`lvcreate`, `lvresize`, `lvs`, and `lvremove`)
 - privileges sufficient to manage LVM, usually root
 - Go 1.25.8 or later when building from source
 
