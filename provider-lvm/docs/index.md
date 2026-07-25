@@ -14,6 +14,14 @@ with root privileges. The provider does not create filesystems, mount volumes,
 or migrate data.
 
 ```terraform
+terraform {
+  required_providers {
+    lvm = {
+      source = "github.com/ondrejnov/lvm"
+    }
+  }
+}
+
 provider "lvm" {}
 ```
 

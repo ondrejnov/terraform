@@ -1,4 +1,4 @@
-module github.com/infra2/terraform-provider-lvm
+module github.com/ondrejnov/terraform/provider-lvm
 
 go 1.25.8
 

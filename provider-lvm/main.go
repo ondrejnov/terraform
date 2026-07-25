@@ -10,7 +10,7 @@ import (
 	"log"
 
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
-	"github.com/infra2/terraform-provider-lvm/internal/provider"
+	"github.com/ondrejnov/terraform/provider-lvm/internal/provider"
 )
 
 var version = "dev"
@@ -22,7 +22,7 @@ func main() {
 	flag.Parse()
 
 	err := providerserver.Serve(context.Background(), provider.New(version), providerserver.ServeOpts{
-		Address: "registry.terraform.io/infra2/lvm",
+		Address: "github.com/ondrejnov/lvm",
 		Debug:   debug,
 	})
 	if err != nil {
