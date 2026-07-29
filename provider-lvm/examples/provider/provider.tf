@@ -7,3 +7,11 @@ terraform {
 }
 
 provider "lvm" {}
+
+# To manage LVM on a remote host instead:
+# provider "lvm" {
+#   ssh {
+#     host = "storage.example.com"
+#     user = "root"
+#   }
+# }

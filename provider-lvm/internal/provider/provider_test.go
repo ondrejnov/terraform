@@ -19,36 +19,75 @@ var testAccProtoV6ProviderFactories = map[string]func() (tfprotov6.ProviderServe
 }
 
 func TestAccLogicalVolumeResource_basicAndImport(t *testing.T) {
+	testAccLogicalVolumeResource(t, false)
+}
+
+func TestAccLogicalVolumeResource_ssh(t *testing.T) {
+	testAccLogicalVolumeResource(t, true)
+}
+
+func testAccLogicalVolumeResource(t *testing.T, remote bool) {
+	t.Helper()
+
 	commandDirectory := t.TempDir()
+	sshDirectory := t.TempDir()
 	stateDirectory := t.TempDir()
 	removalMarker := filepath.Join(commandDirectory, "lvremove-called")
+	sshMarker := filepath.Join(sshDirectory, "ssh-called")
 	t.Setenv("LVM_TEST_STATE_DIRECTORY", stateDirectory)
 	t.Setenv("LVM_TEST_REMOVAL_MARKER", removalMarker)
+	t.Setenv("LVM_TEST_SSH_MARKER", sshMarker)
 	writeFakeLVMCommands(t, commandDirectory)
+
+	sshConfig := ""
+	if remote {
+		t.Setenv("PATH", sshDirectory+string(os.PathListSeparator)+os.Getenv("PATH"))
+		writeFakeSSHCommand(t, sshDirectory)
+		sshConfig = `
+
+  ssh {
+    host             = "storage.example.com"
+    user             = "root"
+    port             = 2222
+    identity_file    = "/keys/test"
+    known_hosts_file = "/keys/known_hosts"
+  }`
+	}
 
 	resourceName := "lvm_logical_volume.test"
 	config := fmt.Sprintf(`
 provider "lvm" {
   command_directory = %[1]q
+%[2]s
 }
 
 resource "lvm_logical_volume" "test" {
   name         = "example"
-  size         = 2
+  size         = %[3]d
   volume_group = "testvg"
 }
-`, commandDirectory)
+`, commandDirectory, sshConfig, 2)
 	updatedConfig := fmt.Sprintf(`
 provider "lvm" {
   command_directory = %[1]q
+%[2]s
 }
 
 resource "lvm_logical_volume" "test" {
   name         = "example"
-  size         = 3
+  size         = %[3]d
   volume_group = "testvg"
 }
-`, commandDirectory)
+`, commandDirectory, sshConfig, 3)
+
+	updatedChecks := []resource.TestCheckFunc{
+		resource.TestCheckResourceAttr(resourceName, "size", "3"),
+		resource.TestCheckResourceAttr(resourceName, "actual_size_bytes", "3221225472"),
+		testCheckPathDoesNotExist(removalMarker),
+	}
+	if remote {
+		updatedChecks = append(updatedChecks, testCheckPathExists(sshMarker))
+	}
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -77,11 +116,7 @@ resource "lvm_logical_volume" "test" {
 			},
 			{
 				Config: updatedConfig,
-				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr(resourceName, "size", "3"),
-					resource.TestCheckResourceAttr(resourceName, "actual_size_bytes", "3221225472"),
-					testCheckPathDoesNotExist(removalMarker),
-				),
+				Check:  resource.ComposeAggregateTestCheckFunc(updatedChecks...),
 			},
 			{
 				ResourceName:      resourceName,
@@ -90,6 +125,33 @@ resource "lvm_logical_volume" "test" {
 			},
 		},
 	})
+}
+
+func writeFakeSSHCommand(t *testing.T, directory string) {
+	t.Helper()
+
+	contents := `#!/bin/sh
+set -eu
+touch "$LVM_TEST_SSH_MARKER"
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o|-p|-i) shift 2 ;;
+    --) shift; break ;;
+    *) printf 'Unexpected SSH argument: %s\n' "$1" >&2; exit 2 ;;
+  esac
+done
+destination="$1"
+shift
+if [ "$#" -ne 1 ]; then
+  printf 'Expected one remote command for %s\n' "$destination" >&2
+  exit 2
+fi
+exec /bin/sh -c "$1"
+`
+	path := filepath.Join(directory, "ssh")
+	if err := os.WriteFile(path, []byte(contents), 0o700); err != nil {
+		t.Fatalf("writing fake SSH command: %v", err)
+	}
 }
 
 func writeFakeLVMCommands(t *testing.T, directory string) {
@@ -178,6 +240,16 @@ func testCheckPathDoesNotExist(path string) resource.TestCheckFunc {
 			return fmt.Errorf("path %q unexpectedly exists", path)
 		} else if !os.IsNotExist(err) {
 			return err
+		}
+
+		return nil
+	}
+}
+
+func testCheckPathExists(path string) resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		if _, err := os.Stat(path); err != nil {
+			return fmt.Errorf("expected path %q to exist: %w", path, err)
 		}
 
 		return nil

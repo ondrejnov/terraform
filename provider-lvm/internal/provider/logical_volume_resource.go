@@ -59,7 +59,7 @@ func (r *logicalVolumeResource) Schema(_ context.Context, _ resource.SchemaReque
 	}
 
 	resp.Schema = schema.Schema{
-		Description: "Creates, extends, and removes a local LVM logical volume. Changes to its name or volume group replace the volume.",
+		Description: "Creates, extends, and removes an LVM logical volume. Changes to its name or volume group replace the volume.",
 		Attributes: map[string]schema.Attribute{
 			"actual_size_bytes": schema.Int64Attribute{
 				Computed:    true,

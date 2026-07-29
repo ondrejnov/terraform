@@ -1,17 +1,28 @@
 ---
 page_title: "Provider: LVM"
 description: |-
-  The LVM provider manages logical volumes on the local machine.
+  The LVM provider manages logical volumes locally or on a remote machine over SSH.
 ---
 
 # LVM Provider
 
-The LVM provider manages logical volumes on the machine where Terraform runs.
-The provider invokes `lvcreate`, `lvs`, and `lvremove` directly, so those
-executables and sufficient operating-system privileges are required.
+The LVM provider manages logical volumes locally or on a remote machine over
+SSH. The provider invokes `lvcreate`, `lvresize`, `lvs`, and `lvremove`, so
+those executables and sufficient operating-system privileges are required on
+the managed machine. Remote mode also requires the OpenSSH `ssh` client where
+the provider runs.
 Executables supplied through `command_directory` are trusted code and may run
 with root privileges. The provider does not create filesystems, mount volumes,
 or migrate data.
+
+SSH connections are non-interactive and require host-key verification. The
+provider uses the OpenSSH configuration and agent by default; `identity_file`
+and `known_hosts_file` can override the corresponding files. The remote user
+must have a Bourne-compatible login shell.
+
+Changing between local and SSH mode, or changing the SSH endpoint, retargets
+all resources using that provider configuration. Use provider aliases and
+manage Terraform state deliberately when moving resources between machines.
 
 {{tffile "examples/provider/provider.tf"}}
 

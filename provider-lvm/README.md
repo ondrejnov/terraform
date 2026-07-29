@@ -1,7 +1,7 @@
 # Terraform Provider for LVM
 
-This provider manages Linux LVM logical volumes on the machine where the
-Terraform provider process runs.
+This provider manages Linux LVM logical volumes locally or on a remote machine
+over SSH.
 
 ## Behavior
 
@@ -18,9 +18,11 @@ device without coordinating with its filesystem can destroy data. The provider
 tracks the LVM UUID and refuses to modify or delete a different volume recreated
 under the same volume-group/name identity.
 
-The provider executes commands directly without a shell. It does not manage
-physical volumes, volume groups, or filesystems and does not connect to remote
-hosts. Extending a logical volume does not extend the filesystem stored on it.
+In local mode the provider executes commands directly without a shell. In SSH
+mode it safely quotes each argument before passing the command to the remote
+shell used by OpenSSH. It does not manage physical volumes, volume groups, or
+filesystems. Extending a logical volume does not extend the filesystem stored
+on it.
 
 > **Warning:** Destroying or replacing `lvm_logical_volume` permanently removes
 > the underlying block device. Back up important data and consider
@@ -31,6 +33,7 @@ hosts. Extending a logical volume does not extend the filesystem stored on it.
 - Terraform 1.0 or later
 - Linux with LVM2 (`lvcreate`, `lvresize`, `lvs`, and `lvremove`)
 - privileges sufficient to manage LVM, usually root
+- OpenSSH client (`ssh`) when managing a remote machine
 - Go 1.25.8 or later when building from source
 
 ## Example
@@ -53,6 +56,34 @@ resource "lvm_logical_volume" "example" {
   volume_group = "vg0"
 }
 ```
+
+To manage LVM on a remote host, configure the optional `ssh` block:
+
+```hcl
+provider "lvm" {
+  ssh {
+    host             = "storage.example.com"
+    user             = "root"
+    port             = 22
+    identity_file    = pathexpand("~/.ssh/id_ed25519")
+    known_hosts_file = pathexpand("~/.ssh/known_hosts")
+  }
+}
+```
+
+The provider starts a separate non-interactive OpenSSH connection for each LVM
+command. `BatchMode=yes` prevents password prompts and
+`StrictHostKeyChecking=yes` prevents unverified host keys. When optional SSH
+attributes are omitted, settings from the SSH agent, `~/.ssh/config`, and the
+standard known-hosts files are used. The remote user must be allowed to run the
+LVM commands and must have a Bourne-compatible login shell; the provider does
+not invoke `sudo`.
+
+Changing between local and SSH mode, or changing the SSH host, user, or port,
+retargets every resource using that provider configuration. Terraform cannot
+remove a volume from the previous machine after it has been retargeted. Use
+provider aliases for multiple machines and move or remove state deliberately
+when migrating an existing volume to another provider configuration.
 
 ## Development
 

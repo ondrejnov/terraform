@@ -80,9 +80,9 @@ type logicalVolume struct {
 	SegmentType     string
 }
 
-func newLVMClient(commandDirectory string, timeout time.Duration) *lvmClient {
+func newLVMClient(runner commandRunner, timeout time.Duration) *lvmClient {
 	return &lvmClient{
-		runner:  &execCommandRunner{commandDirectory: commandDirectory},
+		runner:  runner,
 		timeout: timeout,
 	}
 }

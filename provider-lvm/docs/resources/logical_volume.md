@@ -2,7 +2,7 @@
 page_title: "lvm_logical_volume Resource - LVM"
 subcategory: "LVM"
 description: |-
-  Creates, extends, and removes a local LVM logical volume.
+  Creates, extends, and removes an LVM logical volume.
 ---
 
 # lvm_logical_volume (Resource)
