@@ -43,7 +43,7 @@ terraform {
   required_providers {
     lvm = {
       source  = "github.com/ondrejnov/lvm"
-      version = "0.1.0"
+      version = "0.4.0"
     }
   }
 }
@@ -105,13 +105,13 @@ TF_ACC=1 go test ./internal/provider -run TestAcc -v
 
 ## Local installation
 
-The provider is not published to Terraform Registry. Release binaries are
-available from this repository's GitHub Releases. Install a release into
-Terraform's local plugin mirror (the example uses Linux AMD64 and version
-`0.1.0`):
+The provider is not published to Terraform Registry. The Linux AMD64 archive
+for version `0.4.0` is available from
+[`terraform-provider-lvm_0.4.0_linux_amd64.zip`](https://github.com/ondrejnov/terraform/releases/download/lvm-v0.4.0/terraform-provider-lvm_0.4.0_linux_amd64.zip).
+Install it into Terraform's local plugin mirror:
 
 ```shell
-VERSION=0.1.0
+VERSION=0.4.0
 ARCH=amd64 # Use arm64 on an ARM server.
 ASSET="terraform-provider-lvm_${VERSION}_linux_${ARCH}.zip"
 PLUGIN_DIR="$HOME/.terraform.d/plugins/github.com/ondrejnov/lvm/$VERSION/linux_$ARCH"
@@ -135,8 +135,8 @@ provider registry for it.
 To create a release, push a provider-specific version tag:
 
 ```shell
-git tag lvm-v0.1.0
-git push origin lvm-v0.1.0
+git tag lvm-v0.4.0
+git push origin lvm-v0.4.0
 ```
 
 The GitHub Actions workflow tests the provider and publishes Linux AMD64 and
@@ -147,7 +147,7 @@ To build from source instead, run:
 
 ```shell
 cd provider-lvm
-VERSION=0.1.0
+VERSION=0.4.0
 TARGET="$(go env GOOS)_$(go env GOARCH)"
 PLUGIN_DIR="$HOME/.terraform.d/plugins/github.com/ondrejnov/lvm/$VERSION/$TARGET"
 mkdir -p "$PLUGIN_DIR"
