@@ -65,6 +65,27 @@ func TestLVMClientReadLogicalVolume(t *testing.T) {
 	}
 }
 
+func TestLVMClientReadMultiSegmentLogicalVolume(t *testing.T) {
+	t.Parallel()
+
+	line := " example | vg0 | 10737418240 | /dev/vg0/example | test-uuid | linear\n"
+	runner := &fakeCommandRunner{output: line + line}
+	client := &lvmClient{runner: runner, timeout: time.Second}
+
+	volume, exists, err := client.readLogicalVolume(context.Background(), "vg0", "example")
+	if err != nil {
+		t.Fatalf("readLogicalVolume returned an error: %v", err)
+	}
+	if !exists {
+		t.Fatal("readLogicalVolume unexpectedly reported that the volume does not exist")
+	}
+
+	want := &logicalVolume{Name: "example", VolumeGroup: "vg0", SizeGiB: 10, ActualSizeBytes: 10737418240, Path: "/dev/vg0/example", UUID: "test-uuid", SegmentType: "linear"}
+	if !reflect.DeepEqual(volume, want) {
+		t.Fatalf("unexpected volume: got %#v, want %#v", volume, want)
+	}
+}
+
 func TestLVMClientResizeLogicalVolume(t *testing.T) {
 	t.Parallel()
 
@@ -166,6 +187,16 @@ func TestParseLogicalVolumeRejectsMalformedOutput(t *testing.T) {
 
 	if _, err := parseLogicalVolume("not|enough|fields"); err == nil {
 		t.Fatal("parseLogicalVolume unexpectedly accepted malformed output")
+	}
+}
+
+func TestParseLogicalVolumeRejectsInconsistentSegments(t *testing.T) {
+	t.Parallel()
+
+	output := "example|vg0|10737418240|/dev/vg0/example|test-uuid|linear\n" +
+		"example|vg0|10737418240|/dev/vg0/example|test-uuid|thin\n"
+	if _, err := parseLogicalVolume(output); err == nil {
+		t.Fatal("parseLogicalVolume unexpectedly accepted inconsistent segments")
 	}
 }
 

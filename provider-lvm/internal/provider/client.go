@@ -227,11 +227,30 @@ func (c *lvmClient) run(ctx context.Context, name string, args ...string) (strin
 }
 
 func parseLogicalVolume(output string) (*logicalVolume, error) {
-	line := strings.TrimSpace(output)
-	if line == "" {
+	output = strings.TrimSpace(output)
+	if output == "" {
 		return nil, errors.New("lvs returned an empty result")
 	}
 
+	var volume *logicalVolume
+	for index, line := range strings.Split(output, "\n") {
+		segment, err := parseLogicalVolumeLine(line)
+		if err != nil {
+			return nil, fmt.Errorf("invalid lvs result on line %d: %w", index+1, err)
+		}
+		if volume == nil {
+			volume = segment
+			continue
+		}
+		if *segment != *volume {
+			return nil, fmt.Errorf("inconsistent lvs result on line %d", index+1)
+		}
+	}
+
+	return volume, nil
+}
+
+func parseLogicalVolumeLine(line string) (*logicalVolume, error) {
 	fields := strings.Split(line, "|")
 	if len(fields) != 6 {
 		return nil, fmt.Errorf("unexpected lvs result with %d fields", len(fields))
