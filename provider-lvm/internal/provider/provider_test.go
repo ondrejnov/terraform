@@ -11,7 +11,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 )
 
 var testAccProtoV6ProviderFactories = map[string]func() (tfprotov6.ProviderServer, error){
@@ -55,34 +58,34 @@ func testAccLogicalVolumeResource(t *testing.T, remote bool) {
 	}
 
 	resourceName := "lvm_logical_volume.test"
-	config := fmt.Sprintf(`
+	dependentName := "terraform_data.dependent"
+	testConfig := func(name string, size int) string {
+		return fmt.Sprintf(`
 provider "lvm" {
   command_directory = %[1]q
 %[2]s
 }
 
 resource "lvm_logical_volume" "test" {
-  name         = "example"
-  size         = %[3]d
+  name         = %[3]q
+  size         = %[4]d
   volume_group = "testvg"
-}
-`, commandDirectory, sshConfig, 2)
-	updatedConfig := fmt.Sprintf(`
-provider "lvm" {
-  command_directory = %[1]q
-%[2]s
 }
 
-resource "lvm_logical_volume" "test" {
-  name         = "example"
-  size         = %[3]d
-  volume_group = "testvg"
+resource "terraform_data" "dependent" {
+  triggers_replace = [
+    lvm_logical_volume.test.uuid,
+    lvm_logical_volume.test.path,
+    lvm_logical_volume.test.id,
+  ]
 }
-`, commandDirectory, sshConfig, 3)
+`, commandDirectory, sshConfig, name, size)
+	}
 
 	updatedChecks := []resource.TestCheckFunc{
 		resource.TestCheckResourceAttr(resourceName, "size", "3"),
 		resource.TestCheckResourceAttr(resourceName, "actual_size_bytes", "3221225472"),
+		resource.TestCheckResourceAttr(resourceName, "uuid", "testvg-example-uuid"),
 		testCheckPathDoesNotExist(removalMarker),
 	}
 	if remote {
@@ -103,7 +106,7 @@ resource "lvm_logical_volume" "test" {
 		},
 		Steps: []resource.TestStep{
 			{
-				Config: config,
+				Config: testConfig("example", 2),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(resourceName, "id", "testvg/example"),
 					resource.TestCheckResourceAttr(resourceName, "name", "example"),
@@ -115,8 +118,38 @@ resource "lvm_logical_volume" "test" {
 				),
 			},
 			{
-				Config: updatedConfig,
-				Check:  resource.ComposeAggregateTestCheckFunc(updatedChecks...),
+				// An in-place resize must keep the identity attributes known so
+				// that dependents using them as replacement triggers stay untouched.
+				Config: testConfig("example", 3),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(resourceName, plancheck.ResourceActionUpdate),
+						plancheck.ExpectKnownValue(resourceName, tfjsonpath.New("id"), knownvalue.StringExact("testvg/example")),
+						plancheck.ExpectKnownValue(resourceName, tfjsonpath.New("path"), knownvalue.StringExact("/dev/testvg/example")),
+						plancheck.ExpectKnownValue(resourceName, tfjsonpath.New("uuid"), knownvalue.StringExact("testvg-example-uuid")),
+						plancheck.ExpectUnknownValue(resourceName, tfjsonpath.New("actual_size_bytes")),
+						plancheck.ExpectResourceAction(dependentName, plancheck.ResourceActionNoop),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(updatedChecks...),
+			},
+			{
+				// Renaming replaces the volume, so its identity must be unknown.
+				Config: testConfig("renamed", 3),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(resourceName, plancheck.ResourceActionDestroyBeforeCreate),
+						plancheck.ExpectUnknownValue(resourceName, tfjsonpath.New("id")),
+						plancheck.ExpectUnknownValue(resourceName, tfjsonpath.New("path")),
+						plancheck.ExpectUnknownValue(resourceName, tfjsonpath.New("uuid")),
+						plancheck.ExpectUnknownValue(resourceName, tfjsonpath.New("actual_size_bytes")),
+						plancheck.ExpectResourceAction(dependentName, plancheck.ResourceActionReplace),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, "id", "testvg/renamed"),
+					resource.TestCheckResourceAttr(resourceName, "uuid", "testvg-renamed-uuid"),
+				),
 			},
 			{
 				ResourceName:      resourceName,

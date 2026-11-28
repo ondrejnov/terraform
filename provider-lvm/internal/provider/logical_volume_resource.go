@@ -63,11 +63,17 @@ func (r *logicalVolumeResource) Schema(_ context.Context, _ resource.SchemaReque
 		Attributes: map[string]schema.Attribute{
 			"actual_size_bytes": schema.Int64Attribute{
 				Computed:    true,
-				Description: "Actual logical volume allocation in bytes as reported by LVM.",
+				Description: "Actual logical volume allocation in bytes as reported by LVM. Unknown during planning only when the volume is resized or replaced.",
+				PlanModifiers: []planmodifier.Int64{
+					useStateForUnknownUnlessSizeChanges(),
+				},
 			},
 			"id": schema.StringAttribute{
 				Computed:    true,
 				Description: "Logical volume identifier in volume-group/name format.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
 			},
 			"name": schema.StringAttribute{
 				Required:    true,
@@ -99,10 +105,16 @@ func (r *logicalVolumeResource) Schema(_ context.Context, _ resource.SchemaReque
 			"path": schema.StringAttribute{
 				Computed:    true,
 				Description: "Device path reported by LVM, such as /dev/vg0/example.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
 			},
 			"uuid": schema.StringAttribute{
 				Computed:    true,
 				Description: "LVM logical volume UUID used to prevent deletion of a different volume recreated under the same name.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
 			},
 		},
 	}

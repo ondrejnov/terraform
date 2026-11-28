@@ -37,7 +37,7 @@ resource "lvm_logical_volume" "example" {
 
 ### Read-Only
 
-- `actual_size_bytes` (Number) Actual logical volume allocation in bytes as reported by LVM.
+- `actual_size_bytes` (Number) Actual logical volume allocation in bytes as reported by LVM. Unknown during planning only when the volume is resized or replaced.
 - `id` (String) Logical volume identifier in volume-group/name format.
 - `path` (String) Device path reported by LVM, such as /dev/vg0/example.
 - `uuid` (String) LVM logical volume UUID used to prevent deletion of a different volume recreated under the same name.
